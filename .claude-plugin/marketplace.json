@@ -1,0 +1,11 @@
+{
+  "name": "keepwarm",
+  "owner": { "name": "Mark Shust" },
+  "plugins": [
+    {
+      "name": "keepwarm",
+      "source": "./",
+      "description": "Keeps a session's prompt cache warm while you are away, by sending a tiny request just before it expires."
+    }
+  ]
+}
