@@ -129,3 +129,7 @@ claude --plugin-dir .      # try it in a session
 ```
 
 The decisions live in small pure functions: [`policy.ts`](hooks/policy.ts) for prices and budgets, [`learn.ts`](hooks/learn.ts) for the learned rule and [`history.ts`](hooks/history.ts) for past absences. [`register.ts`](hooks/register.ts) connects them to Claude Code.
+
+## License
+
+[MIT](LICENSE)

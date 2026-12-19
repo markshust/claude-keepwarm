@@ -2,6 +2,8 @@
   "name": "keepwarm",
   "version": "0.1.0",
   "description": "Keeps a session's prompt cache warm while you are away, by sending a tiny request just before it expires.",
+  "author": { "name": "Mark Shust" },
+  "license": "MIT",
   "types": "./types/index.d.ts",
   "userConfig": {
     "enabled": {
