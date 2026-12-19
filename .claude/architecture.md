@@ -13,7 +13,7 @@
 ## Patterns Used
 - **Hooks module**: `on(event, matcher?, ($, e, next) => ...)`. Return without `next` to answer; `next(e)` to pass on.
 - **Timer**: `$.clock.after(ms, fn)` returns something with `cancel()`. One timer at a time, held in a module variable; `every` stops at a reload, and module variables reset at a reload, so the timer is re-armed from `$.state` and the engine's cache record.
-- **State**: counters that must survive a reload live in `$.state`, declared in `types/index.d.ts` (`interface PluginState { 'claude-keepwarm': { ... } }`), written with `update(...)` from `'claude-code'`. See `docs/mod-api/examples/pane.tsx` and `pane-state.d.ts`.
+- **State**: counters that must survive a reload live in `$.state`, declared in `types/index.d.ts` (`interface PluginState { 'keepwarm': { ... } }`), written with `update(...)` from `'claude-code'`. See `docs/mod-api/examples/pane.tsx` and `pane-state.d.ts`.
 - **Pure policy**: every decision is a function of plain numbers, so it is tested without the engine.
 
 ## Verified mod API facts (Claude Code 2.1.353)
@@ -37,13 +37,13 @@ Unverified, check before relying on it:
 - Whether a fork moves the engine's `promptCache.expiresAt`. The API refreshes a cache entry's lifetime when it is read, so the real expiry moves either way. If the engine's record does not move, the mod tracks its own expiry as ping time plus the lifetime.
 
 ## Prices (Anthropic prompt caching docs)
-Relative to the model's base input price: cache read 0.1, five-minute cache write 1.25, one-hour cache write 2. Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching (the pricing table has a footnote for per-model exceptions). Keep these as named constants in `policy.ts`.
+Relative to the model's base input price: five-minute cache write 1.25, one-hour cache write 2, output 5 (all models). The cache read depends on the model: 0.025 on Fable and Mythos 5.1 and 5.2, 0.05 on Opus 5.5 and Sonnet 5.5, 0.1 on every other model (also the fallback for an unknown one). Checked 2026-12-19 at https://platform.claude.com/docs/en/about-claude/pricing. The session's model comes from `$.session.model()`. Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching (the pricing table has a footnote for per-model exceptions). Keep these as named constants in `policy.ts`.
 
 ## The decision rule
-- A ping costs `0.1 × C` (C = `recacheTokens`). A cold restart costs `(write − 0.1) × C` more than a warm one, where `write` is 2 for a one-hour cache and 1.25 for five minutes.
-- Break-even pings = `(write − 0.1) / 0.1`: 19 at one hour, 11.5 at five minutes.
-- The budget is a share of that: `floor(share × breakEven)`. At the default share of 0.25: 4 pings on a one-hour cache (about 5 hours warm in total), 2 on a five-minute cache.
-- Worst case, the person never returns: the pings spent `budget × 0.1 × C`, at most a quarter of one restart.
+- `read` is the model's cache read price. A ping costs `read × C` (C = `recacheTokens`). A cold restart costs `(write − read) × C` more than a warm one, where `write` is 2 for a one-hour cache and 1.25 for five minutes.
+- Break-even pings = `(write − read) / read`. One hour: 19 at a read price of 0.1, 39 at 0.05, 79 at 0.025. Five minutes: 11.5, 24, 49.
+- The budget is a share of that: `floor(share × breakEven)`. At the default share of 0.25, on a one-hour cache: 4 pings at 0.1 (about 5 hours warm in total), 9 at 0.05 (about 10 hours), 19 at 0.025 (about 20 hours). On a five-minute cache: 2, 6, 12.
+- Worst case, the person never returns: the pings spent `budget × read × C`, at most a quarter of one restart.
 
 ## Conventions
 - One concern per file; tests beside the code.

@@ -1,0 +1,32 @@
+{
+  "name": "keepwarm",
+  "version": "0.1.0",
+  "description": "Keeps a session's prompt cache warm while you are away, by sending a tiny request just before it expires.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Enabled",
+      "description": "Keep the prompt cache warm while you are away.",
+      "default": true
+    },
+    "learn": {
+      "type": "boolean",
+      "title": "Learn from your away history",
+      "description": "Once enough of your own away times are recorded, ping only while a return is likely enough to be worth it.",
+      "default": true
+    },
+    "budgetShare": {
+      "type": "number",
+      "title": "Budget share",
+      "description": "The most the pings of one away period may cost, as a share (0 to 1) of what one cold restart costs.",
+      "default": 0.25
+    },
+    "minTokens": {
+      "type": "number",
+      "title": "Minimum context size",
+      "description": "Contexts smaller than this many tokens are left to expire.",
+      "default": 50000
+    }
+  }
+}
