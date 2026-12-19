@@ -69,4 +69,4 @@ For this mod, tests fake `session.usage` (the prompt cache record), `model.fork`
 - `{ options: {...} }` as the second argument supplies the mod's `userConfig` values.
 - Put the engine fakes in one helper per test file so a later task adds its fakes in one place.
 - Never make a real model call in a test.
-- More examples: `docs/mod-api/examples/pane.test.tsx`, `menu.test.tsx`.
+- More examples: `docs/mod-api/examples/pane.test.tsx.txt`, `menu.test.tsx.txt`. They test other mods, so they fail against this one. The runner picks up every `*.test.ts(x)` under the repo, git-ignored files included: after refreshing `docs/mod-api/`, add `.txt` to its test files again.
