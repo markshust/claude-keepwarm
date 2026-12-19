@@ -7,13 +7,13 @@ Claude Code caches your conversation so each new message only pays a small fract
 keepwarm is a Claude Code mod that sends one tiny request just before the cache expires, which resets the clock. It works out for itself when that's worth doing and when to stop. It never asks you anything.
 
 ```
-cache warm until 11:40 PM
+keepwarm: cache warm until 11:40 PM
 ```
 
 And when you're back:
 
 ```
-Kept your cache warm for 2h 10m. Saved about 370k tokens.
+keepwarm: Kept your cache warm for 2h 10m. Saved about 370k tokens.
 ```
 
 ## What it saves
@@ -47,8 +47,6 @@ claude plugin install keepwarm --marketplace markshust/claude-keepwarm
 There's nothing to set up. Once a turn finishes with at least 50,000 tokens of context, the status line shows how long your cache will stay warm.
 
 Built and tested on Claude Code 2.1.353.
-
-> **Early release.** The logic is covered by 161 automated tests, but v0.1.0 hasn't been proven in long real sessions yet. Please [open an issue](https://github.com/markshust/claude-keepwarm/issues) if something looks off.
 
 ## How it decides
 

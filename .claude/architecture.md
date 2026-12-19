@@ -1,7 +1,7 @@
 # Architecture
 
 ## Directory Structure
-- `.claude-plugin/plugin.json` - manifest: name `claude-keepwarm`, version, description, `userConfig`, `"types": "./types/index.d.ts"`
+- `.claude-plugin/plugin.json` - manifest: name `keepwarm` (names starting `claude-` are refused), version, description, `userConfig`, `"types": "./types/index.d.ts"`
 - `hooks/hooks.json` - `{ "modules": ["./register.ts"] }`
 - `hooks/register.ts` - exports `register(on, options)`; wires hooks and the timer only
 - `hooks/policy.ts` - pure: prices, ping budget, when to ping, hit or miss, tokens saved
@@ -33,8 +33,11 @@ From the typings (read, not yet run):
 - `$.ui.status(text)` sets the mod's status line entry (`undefined` clears it). `$.ui.log(text)` adds one dim transcript line that is not sent to the model.
 - `$.command.register({ name, description })` in `session.start`; answered by `on('command.run', { command: name }, ...)` returning `{ text }`.
 
-Unverified, check before relying on it:
-- Whether a fork moves the engine's `promptCache.expiresAt`. The API refreshes a cache entry's lifetime when it is read, so the real expiry moves either way. If the engine's record does not move, the mod tracks its own expiry as ping time plus the lifetime.
+Checked in live sessions (2026-12-19, Opus 5.5):
+- Built-in commands (`/effort`, `/usage`, `/clear`, ...) do not raise `prompt.submit`. They raise `command.run`, with the canonical name in `e.command` (`/cost` arrives as `usage`).
+- Repeated pings read the whole prefix from cache (67,018 tokens) and wrote 0 to 4 tokens. A fork raises no main `turn.complete`.
+- `$.session.model()` gives a name `readPrice` recognises as Opus 5.5.
+- `/clear` raises `session.end`, then `session.load`. A `session.end` store write lands at `/exit`.
 
 ## Prices (Anthropic prompt caching docs)
 Relative to the model's base input price: five-minute cache write 1.25, one-hour cache write 2, output 5 (all models). The cache read depends on the model: 0.025 on Fable and Mythos 5.1 and 5.2, 0.05 on Opus 5.5 and Sonnet 5.5, 0.1 on every other model (also the fallback for an unknown one). Checked 2026-12-19 at https://platform.claude.com/docs/en/about-claude/pricing. The session's model comes from `$.session.model()`. Source: https://platform.claude.com/docs/en/build-with-claude/prompt-caching (the pricing table has a footnote for per-model exceptions). Keep these as named constants in `policy.ts`.
