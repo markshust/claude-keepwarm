@@ -303,6 +303,8 @@ async function forget($: Dollar): Promise<void> {
 // What happened while the person was away, in one plain line; nothing when nothing did.
 async function returnLine($: Dollar): Promise<string | undefined> {
   const away = await readAway($)
+  // The next request may have to write the cache again, so a claim of savings could be false.
+  if (away.stopped === 'settings') return undefined
   const isStop = away.stopped !== undefined && !SILENT_STOPS.includes(away.stopped)
   if (away.pingsUsed === 0 && !isStop) return undefined
   const { promptCache } = await $.session.usage()
@@ -437,7 +439,6 @@ export const register: Register = (on, options) => {
     if (isInteractive && isPersonsPrompt(e)) {
       generation++
       await record($, noteReturnAt)
-      const isSettings = SETTINGS_COMMANDS.includes(e.command?.name ?? '')
       // Before the reset: it zeroes what the line is made from.
       await quietly(async () => {
         const line = await returnLine($)
@@ -445,9 +446,7 @@ export const register: Register = (on, options) => {
       })
       await quietly(async () => {
         const wasSettings = (await readAway($)).stopped === 'settings'
-        const stopped = isSettings || wasSettings ? 'settings' : undefined
-        if (isSettings) cancelTimer()
-        await patch($, { pingsUsed: 0, tokensSpent: 0, stopped, stoppedAt: undefined })
+        await patch($, { pingsUsed: 0, tokensSpent: 0, stopped: wasSettings ? 'settings' : undefined, stoppedAt: undefined })
         await arm($)
       })
     }
@@ -478,6 +477,18 @@ export const register: Register = (on, options) => {
 
   on('session.load', async ($, e, next) => {
     await quietly(() => forget($))
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // Built-in commands raise `command.run`, not `prompt.submit`: a ping must not run against a
+  // cache that a model, effort or fast change may have made useless.
+  on('command.run', async ($, e, next) => {
+    if (isInteractive && SETTINGS_COMMANDS.includes(e.command)) {
+      generation++
+      cancelTimer()
+      await showStatus($, undefined)
+      await quietly(() => patch($, { stopped: 'settings', stoppedAt: undefined }))
+    }
     return next(e)
   }).catch(($, e, next) => next(e))
 

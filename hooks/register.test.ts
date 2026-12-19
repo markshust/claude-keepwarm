@@ -108,6 +108,7 @@ function engine(on: any, init: { cache?: any; model?: string | Error } = {}) {
   on('turn.complete', () => ({ text: 'done' }))
   on('session.measure', (_: any, e: any) => ({ changed: e.changed }))
   on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  on('command.run', (_: any, e: any) => ({ text: `ran ${e.command}`, isTextDisplayOnly: true }))
   on('session.end', (_: any, e: any) => ({ sessionId: e.sessionId }))
   on('session.compact', (_: any, e: any) => ({ messages: e.messages }))
   on('session.load', () => ({ id: 's1' }))
@@ -131,6 +132,7 @@ test('it pings once a minute before expiry after a main turn completes', async (
 const PERSON = { kind: 'composer' } as const
 const submit = ($: any, text = 'hello', extra: object = {}) =>
   $.prompt.submit({ text, origin: PERSON, wait: false, ...extra } as any)
+const command = ($: any, name: string, args = '') => $.command.run({ command: name, args })
 const measure = ($: any, world: any) =>
   $.session.measure({ context: {}, rateLimits: world.rateLimits, promptCache: world.cache, changed: ['promptCache'] })
 const hit = { isAnswered: true, text: 'ok', usage: USAGE }
@@ -327,18 +329,84 @@ test('it ignores a ping result that lands after the person sent a message', asyn
   expect(world.state?.warmUntil).toBeUndefined()
 })
 
-test('it stops after /model until the next turn completes', async ($, on) => {
+test('it drops a ping result that lands after /effort', async ($, on) => {
   const { world, clock } = engine(on)
+  let land: () => void = () => {}
+  world.fork = () => new Promise<Fork>((resolve) => (land = () => resolve(hit)))
   await start($)
-  await turn($)
-  await submit($, '/model', { command: { name: 'model', args: 'x' } })
-  await clock.advance(3 * HOUR)
-  expect(world.forks.length).toBe(0)
-  expect(world.state?.stopped).toBe('settings')
-  world.cache = { ...world.cache, expiresAt: clock.now() + HOUR }
   await turn($)
   await clock.advance(FIRST)
   expect(world.forks.length).toBe(1)
+  await command($, 'effort', 'high')
+  land()
+  await clock.settle()
+  expect(world.state?.pingsUsed).toBe(0)
+  expect(world.state?.tokensSpent).toBe(0)
+  expect(world.state?.warmUntil).toBeUndefined()
+  expect(world.state?.stopped).toBe('settings')
+  await clock.advance(3 * HOUR)
+  expect(world.forks.length).toBe(1)
+})
+
+test('it keeps the settings stop when the person sends a message, until that turn completes', async ($, on) => {
+  const { world, clock } = engine(on)
+  await start($)
+  await turn($)
+  await command($, 'model', 'x')
+  await submit($, 'hello')
+  expect(world.state?.stopped).toBe('settings')
+  await clock.advance(3 * HOUR)
+  expect(world.forks.length).toBe(0)
+  world.cache = { ...world.cache, expiresAt: clock.now() + HOUR }
+  await turn($)
+  expect(world.state?.stopped).toBeUndefined()
+  await clock.advance(FIRST)
+  expect(world.forks.length).toBe(1)
+})
+
+test('it keeps pinging after a built-in command that changes no setting', async ($, on) => {
+  const { world, clock } = engine(on)
+  await start($)
+  await turn($)
+  await command($, 'cost')
+  expect(world.state?.stopped).toBeUndefined()
+  await clock.advance(FIRST)
+  expect(world.forks.length).toBe(1)
+})
+
+test("it returns a built-in command's result unchanged", async ($, on) => {
+  engine(on)
+  await start($)
+  expect(await command($, 'model', 'x')).toEqual({ text: 'ran model', isTextDisplayOnly: true })
+  expect(await command($, 'cost')).toEqual({ text: 'ran cost', isTextDisplayOnly: true })
+})
+
+test('it claims no saving when a setting changed while the cache was kept warm', async ($, on) => {
+  const { world, clock } = engine(on)
+  await start($)
+  await turn($)
+  await clock.advance(FIRST + 10 * MINUTE)
+  expect(world.forks.length).toBe(1)
+  await command($, 'model', 'x')
+  await submit($)
+  expect(world.logs).toEqual([])
+})
+
+test('it stops after /model, /effort or /fast until the next turn completes', async ($, on) => {
+  const { world, clock } = engine(on)
+  await start($)
+  for (const name of ['model', 'effort', 'fast']) {
+    await turn($)
+    await command($, name, 'x')
+    await clock.advance(3 * HOUR)
+    expect(world.forks.length).toBe(0)
+    expect(world.state?.stopped).toBe('settings')
+    world.cache = { ...world.cache, expiresAt: clock.now() + HOUR }
+    await turn($)
+    await clock.advance(FIRST)
+    expect(world.forks.length).toBe(1)
+    world.forks.length = 0
+  }
 })
 
 test('it sends one ping when a turn completes and the cache record changes at the same time', async ($, on) => {
@@ -491,7 +559,7 @@ test('it clears the status line after /clear, a compaction or /model', async ($,
   const actions = [
     () => $.session.end({ reason: 'clear', sessionId: 's1', resume: {} } as any),
     () => $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'x', toolUses: [] }] } as any),
-    () => submit($, '/model', { command: { name: 'model', args: 'x' } }),
+    () => command($, 'model', 'x'),
   ]
   for (const action of actions) {
     await turn($)
@@ -499,6 +567,15 @@ test('it clears the status line after /clear, a compaction or /model', async ($,
     await action()
     expect(lastStatus(world)).toBe(undefined)
   }
+})
+
+test('it clears the status line after /model', async ($, on) => {
+  const { world } = engine(on)
+  await start($)
+  await turn($)
+  expect(lastStatus(world)).toBeDefined()
+  await command($, 'model', 'x')
+  expect(lastStatus(world)).toBe(undefined)
 })
 
 test('it logs the return message when the person comes back after a ping', async ($, on) => {
