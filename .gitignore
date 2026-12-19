@@ -1,0 +1,4 @@
+docs/mod-api/
+.claude-plugin/types/
+.DS_Store
+*.log
