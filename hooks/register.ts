@@ -324,6 +324,7 @@ async function returnLine($: Dollar): Promise<string | undefined> {
     pings: away.pingsUsed,
     coldAt,
     offsetMs: localOffset(coldAt ?? now),
+    reason: away.stopped,
   })
 }
 
@@ -354,6 +355,7 @@ async function summary($: Dollar): Promise<string> {
     pingsUsed: away.pingsUsed,
     budget,
     tokensSpent: away.tokensSpent,
+    stopped: isOn ? away.stopped : undefined,
     rule:
       isOn && isAuto && history !== undefined
         ? ruleText({ isLearned: longCount(history.records) >= MIN_SAMPLES, longCount: longCount(history.records), total: history.records.length, needed: MIN_SAMPLES })

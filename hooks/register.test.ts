@@ -587,13 +587,13 @@ test('it logs the return message when the person comes back after a ping', async
   expect(world.logs).toEqual(['Kept your cache warm for 1h 9m. Saved about 180k tokens.'])
 })
 
-test('it logs when the cache went cold if the budget ran out before the person came back', async ($, on) => {
+test('it logs why pinging stopped when the budget ran out before the person came back', async ($, on) => {
   const { world, clock } = engine(on)
   await start($)
   await turn($)
   await clock.advance(10 * HOUR)
   await submit($)
-  expect(world.logs).toEqual([`Cache went cold at ${localTime(T0 + 4 * FIRST + HOUR)} after 4 pings.`])
+  expect(world.logs).toEqual([`Cache went cold at ${localTime(T0 + 4 * FIRST + HOUR)} after 4 pings: the ping budget was spent.`])
 })
 
 test('it logs a kept-warm message when the budget ran out but the cache is still warm', async ($, on) => {
@@ -1119,4 +1119,17 @@ test('it counts the spend so far when working out how far the spend cap can reac
   await clock.advance(20 * HOUR)
   expect(world.forks.length).toBe(1)
   expect(world.state?.stopped).toBe('unlikely-return')
+})
+
+test('it shows why pinging stopped in the /keepwarm summary while the stop stands', async ($, on) => {
+  const { world, clock } = engine(on)
+  world.fork = () => miss
+  await start($)
+  await turn($)
+  await clock.advance(FIRST)
+  expect((await run($)).text).toContain('Stopped: a ping missed the cache.')
+  // Off is the person's own choice: the old reason would only confuse.
+  await run($, 'off')
+  expect(world.state?.stopped).toBe('miss')
+  expect((await run($)).text?.includes('Stopped:')).toBe(false)
 })

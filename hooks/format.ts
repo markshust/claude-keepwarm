@@ -49,6 +49,26 @@ export function statusText(input: StatusInput): string | undefined {
   return `cache warm until ${until}${input.pingsLeft <= 0 ? ' (last)' : ''}`
 }
 
+// Stops the person can do nothing with, or that say nothing about the cache, have no phrase.
+export function stopReasonText(reason: string | undefined): string | undefined {
+  switch (reason) {
+    case 'budget-spent':
+      return 'the ping budget was spent'
+    case 'usage-limit':
+      return 'you were near your usage limit'
+    case 'unlikely-return':
+      return 'your history said you were unlikely to be back in time'
+    case 'miss':
+      return 'a ping missed the cache'
+    case 'api-error':
+    case 'empty-reply':
+    case 'aborted':
+      return 'a ping failed'
+    default:
+      return undefined
+  }
+}
+
 export type ReturnInput = {
   isWarm: boolean
   awayMs: number
@@ -56,6 +76,8 @@ export type ReturnInput = {
   pings: number
   coldAt: number | undefined
   offsetMs: number
+  /** The raw reason pinging stopped. */
+  reason?: string
 }
 
 export function returnMessage(input: ReturnInput): string | undefined {
@@ -65,7 +87,9 @@ export function returnMessage(input: ReturnInput): string | undefined {
   }
   if (input.coldAt === undefined) return undefined
   const pings = `${input.pings} ping${input.pings === 1 ? '' : 's'}`
-  return `Cache went cold at ${clockTime(input.coldAt, input.offsetMs)} after ${pings}.`
+  const phrase = stopReasonText(input.reason)
+  const why = phrase === undefined ? '' : `: ${phrase}`
+  return `Cache went cold at ${clockTime(input.coldAt, input.offsetMs)} after ${pings}${why}.`
 }
 
 const DURATION = /^(?:(\d+)h)?(?:(\d+)m)?$/
@@ -86,6 +110,8 @@ export type SummaryInput = {
   tokensSpent: number
   /** The line from `ruleText`, when the history is known. */
   rule?: string
+  /** The raw reason pinging stopped. */
+  stopped?: string
 }
 
 export type RuleInput = { isLearned: boolean; longCount: number; total: number; needed: number }
@@ -99,5 +125,7 @@ export function ruleText(input: RuleInput): string {
 export function summaryText(input: SummaryInput): string {
   const first = !input.isOn ? 'keepwarm is off.' : input.until ? `keepwarm is on, ${input.until}.` : 'keepwarm is on.'
   const counts = `Pings used: ${input.pingsUsed} of ${input.budget}. Tokens spent: ${tokenCount(input.tokensSpent)}.`
-  return `${first}\n${counts}${input.rule === undefined ? '' : `\n${input.rule}`}`
+  const phrase = stopReasonText(input.stopped)
+  const stop = phrase === undefined ? undefined : `Stopped: ${phrase}.`
+  return [first, counts, stop, input.rule].filter((line) => line !== undefined).join('\n')
 }

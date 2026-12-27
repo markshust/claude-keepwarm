@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { clockTime, duration, parseDuration, returnMessage, ruleText, statusText, tokenCount } from './format.ts'
+import { clockTime, duration, parseDuration, returnMessage, ruleText, statusText, stopReasonText, summaryText, tokenCount } from './format.ts'
 
 const MINUTE = 60_000
 const HOUR = 3_600_000
@@ -85,4 +85,45 @@ test('it says how many away times are recorded while learning', () => {
 
 test('it says it is using the away history once there is enough', () => {
   expect(ruleText({ isLearned: true, longCount: 31, total: 214, needed: 30 })).toBe('Using your away history (214 away times).')
+})
+
+test('it gives a plain phrase for a spent budget, a usage limit, an unlikely return and a missed ping', () => {
+  expect(stopReasonText('budget-spent')).toBe('the ping budget was spent')
+  expect(stopReasonText('usage-limit')).toBe('you were near your usage limit')
+  expect(stopReasonText('unlikely-return')).toBe('your history said you were unlikely to be back in time')
+  expect(stopReasonText('miss')).toBe('a ping missed the cache')
+})
+
+test('it gives one phrase for a ping that failed, whatever the failure', () => {
+  for (const reason of ['api-error', 'empty-reply', 'aborted']) expect(stopReasonText(reason)).toBe('a ping failed')
+})
+
+test('it gives no phrase for a silent, cold or unknown stop reason', () => {
+  const reasons = ['cold', 'busy', 'nothing-to-fork', 'settings', 'too-small', 'disabled', 'headless', 'new-reason', 'constructor', undefined]
+  for (const reason of reasons) expect(stopReasonText(reason)).toBe(undefined)
+})
+
+const cold = { isWarm: false, awayMs: 6 * HOUR, saved: undefined, pings: 4, coldAt: FIVE_PM + 40 * MINUTE, offsetMs: 0 }
+
+test('it ends the cold return message with the stop reason', () => {
+  expect(returnMessage({ ...cold, reason: 'budget-spent' })).toBe(
+    'Cache went cold at 5:40 PM after 4 pings: the ping budget was spent.',
+  )
+})
+
+test('it leaves the cold return message as it was when the reason has no phrase', () => {
+  for (const reason of ['cold', 'busy', 'nothing-to-fork', undefined]) {
+    expect(returnMessage({ ...cold, reason })).toBe('Cache went cold at 5:40 PM after 4 pings.')
+  }
+})
+
+test('it shows no stop reason in the warm return message', () => {
+  expect(returnMessage({ ...cold, isWarm: true, reason: 'budget-spent' })).toBe('Kept your cache warm for 6h.')
+})
+
+test('it adds a stopped line to the summary between the counts and the rule', () => {
+  const input = { isOn: true, until: undefined, pingsUsed: 4, budget: 4, tokensSpent: 40_000, rule: 'Using your away history (214 away times).' }
+  expect(summaryText({ ...input, stopped: 'budget-spent' })).toBe(
+    'keepwarm is on.\nPings used: 4 of 4. Tokens spent: 40k.\nStopped: the ping budget was spent.\nUsing your away history (214 away times).',
+  )
 })
